@@ -1,0 +1,26 @@
+name: hello_world
+version: "1.0.0"
+description: "간단한 인사말을 반환하는 예제 도구입니다"
+tags:
+  - example
+  - greeting
+  - demo
+
+executor:
+  type: python
+  entry: ./hello.py
+  function: main
+
+input_schema:
+  type: object
+  properties:
+    name:
+      type: string
+      description: "인사할 대상의 이름"
+    language:
+      type: string
+      description: "언어 선택 (ko, en, ja)"
+      enum: ["ko", "en", "ja"]
+      default: "ko"
+  required:
+    - name

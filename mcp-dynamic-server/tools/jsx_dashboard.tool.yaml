@@ -1,0 +1,114 @@
+name: jsx_dashboard
+version: "1.0.0"
+description: "JSX React Vite 통합 대시보드 관리 도구 - 서버 상태확인/기동/중지, 컴포넌트 목록/검색/상세/동기화, API 엔드포인트 호출, 새 컴포넌트 스캐폴딩, Vite 빌드를 단일 도구로 통합 제공"
+tags:
+  - jsx
+  - dashboard
+  - react
+  - vite
+  - fastapi
+  - components
+  - server
+
+executor:
+  type: python
+  entry: ./jsx_dashboard.py
+  function: main
+
+input_schema:
+  type: object
+  properties:
+    action:
+      type: string
+      description: "실행 동작 선택"
+      enum:
+        - status
+        - start
+        - stop
+        - list
+        - search
+        - detail
+        - categories
+        - unregistered
+        - sync
+        - open
+        - api_call
+        - endpoints
+        - scaffold
+        - build
+    category:
+      type: string
+      description: "카테고리 필터 (list 시 사용, 예: TDF, 변액일임, 펀드, 리포트, 경제분석)"
+    query:
+      type: string
+      description: "검색 키워드 (search 시 사용)"
+    component_id:
+      type: string
+      description: "컴포넌트 ID (detail, open 시 사용, 예: tdf-focus-glidepath)"
+    has_api:
+      type: boolean
+      description: "API 연동 컴포넌트만 필터 (list 시 사용)"
+    endpoint:
+      type: string
+      description: "API 경로 (api_call 시 사용, 예: /api/v1/tdf-focus/funds)"
+    method:
+      type: string
+      description: "HTTP 메서드 (api_call 시 사용)"
+      enum: [GET, POST]
+      default: "GET"
+    params:
+      type: string
+      description: "쿼리 파라미터 JSON (api_call 시 사용, 예: {\"vintage\":\"2030\"})"
+    port:
+      type: integer
+      description: "API 서버 포트 (api_call 시 사용, 기본: 8000)"
+      default: 8000
+    max_rows:
+      type: integer
+      description: "API 반환 데이터 최대 행 수 (api_call 시 사용)"
+      default: 50
+    title:
+      type: string
+      description: "컴포넌트 제목 (scaffold 시 필수)"
+    component_name:
+      type: string
+      description: "React 컴포넌트명 PascalCase (scaffold 시 사용, 미지정 시 ID에서 자동 생성)"
+    description:
+      type: string
+      description: "컴포넌트 설명 (scaffold 시 사용)"
+      default: ""
+    scaffold_category:
+      type: string
+      description: "카테고리 (scaffold 시 사용)"
+      default: "사용자정의"
+    icon:
+      type: string
+      description: "이모지 아이콘 (scaffold 시 사용)"
+      default: "📊"
+    color:
+      type: string
+      description: "Tableau HEX 색상 (scaffold 시 사용)"
+      default: "#4E79A7"
+    api_prefix:
+      type: string
+      description: "API 경로 프리픽스 (scaffold 시 사용, 예: /api/v1/my-new)"
+    scaffold_endpoints:
+      type: string
+      description: "엔드포인트 목록 쉼표구분 (scaffold 시 사용, 예: /data,/summary)"
+      default: "/data"
+    scaffold_mode:
+      type: string
+      description: "스캐폴딩 범위 (scaffold 시 사용)"
+      enum: [full, meta_only, service_only, jsx_only]
+      default: "full"
+    open_browser:
+      type: boolean
+      description: "start/open 시 브라우저 열기"
+      default: true
+    target:
+      type: string
+      description: "서버 제어 대상 (start/stop 시 사용)"
+      enum: [both, fastapi, vite]
+      default: "both"
+  required:
+    - action

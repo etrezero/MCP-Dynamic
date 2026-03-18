@@ -1,0 +1,53 @@
+name: fund_report_generator
+version: 1.0.0
+description: 통합 운용보고서 생성기 - 성과분석, AI코멘트, 차트를 한 번에 생성
+tags:
+  - fund
+  - report
+  - comprehensive
+  - integration
+
+executor:
+  type: python
+  entry: ./fund_report_generator.py
+  function: generate_full_report
+
+input_schema:
+  type: object
+  properties:
+    fund_code:
+      type: string
+      description: 펀드 코드
+    start_date:
+      type: string
+      description: "시작일 (YYYY-MM-DD)"
+    end_date:
+      type: string
+      description: "종료일 (YYYY-MM-DD)"
+    include_ai_comment:
+      type: boolean
+      description: AI 코멘트 포함 여부
+      default: true
+    include_charts:
+      type: boolean
+      description: 차트 생성 여부
+      default: true
+    ai_model:
+      type: string
+      description: "AI 모델 (claude/gpt)"
+      enum:
+        - claude
+        - gpt
+      default: claude
+    output_format:
+      type: string
+      description: "출력 형식 (markdown/html/excel)"
+      enum:
+        - markdown
+        - html
+        - excel
+      default: markdown
+  required:
+    - fund_code
+    - start_date
+    - end_date

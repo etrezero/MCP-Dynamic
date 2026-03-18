@@ -1,0 +1,56 @@
+name: tdf_market_analyzer
+version: 1.0.0
+description: TDF 시장 분석 - 설정순자산, 판매회사별 점유율, 시장 트렌드 분석
+tags:
+  - tdf
+  - market
+  - analysis
+  - dashboard
+
+executor:
+  type: python
+  entry: ./tdf_market_analyzer.py
+  function: analyze_market
+
+input_schema:
+  type: object
+  properties:
+    analysis_type:
+      type: string
+      description: "분석 유형"
+      enum:
+        - market_share
+        - net_assets
+        - sales_company
+        - trend_analysis
+        - comprehensive
+      default: comprehensive
+    start_date:
+      type: string
+      description: "시작일 (YYYY-MM-DD)"
+    end_date:
+      type: string
+      description: "종료일 (YYYY-MM-DD)"
+    fund_type:
+      type: string
+      description: "펀드 유형 필터"
+      enum:
+        - all
+        - equity
+        - bond
+        - balanced
+      default: all
+    generate_chart:
+      type: boolean
+      description: 차트 생성 여부
+      default: true
+    output_dir:
+      type: string
+      description: 출력 디렉토리
+      default: "./output/tdf_analysis"
+    default_option_only:
+      type: boolean
+      description: "디폴트옵션만 분석 (펀드명에 'O' 포함)"
+      default: false
+  required:
+    - analysis_type

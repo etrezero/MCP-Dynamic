@@ -1,0 +1,22 @@
+name: system_info
+version: "1.0.0"
+description: "시스템 정보를 조회합니다 (CPU, 메모리, 디스크 등)"
+tags:
+  - system
+  - info
+  - monitoring
+
+executor:
+  type: python
+  entry: ./sysinfo.py
+  function: get_system_info
+
+input_schema:
+  type: object
+  properties:
+    info_type:
+      type: string
+      description: "조회할 정보 타입"
+      enum: ["all", "cpu", "memory", "disk", "platform"]
+      default: "all"
+  required: []

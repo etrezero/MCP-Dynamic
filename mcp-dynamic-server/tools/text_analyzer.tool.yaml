@@ -1,0 +1,21 @@
+name: text_analyzer
+version: 1.0.0
+description: 텍스트를 분석하여 단어 수, 문자 수, 줄 수 등의 통계를 제공합니다
+tags:
+  - text
+  - analysis
+  - utility
+
+executor:
+  type: python
+  entry: ./text_analyzer.py
+  function: analyze_text
+
+input_schema:
+  type: object
+  properties:
+    text:
+      type: string
+      description: 분석할 텍스트
+  required:
+    - text

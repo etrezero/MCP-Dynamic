@@ -1,0 +1,41 @@
+name: fund_comment_generator
+version: 1.0.0
+description: AI 기반 펀드 운용코멘트 및 시장전망 생성 (Claude/GPT 활용)
+tags:
+  - fund
+  - ai
+  - comment
+  - market-outlook
+
+executor:
+  type: python
+  entry: ./fund_comment_generator.py
+  function: generate_comments
+
+input_schema:
+  type: object
+  properties:
+    fund_code:
+      type: string
+      description: 펀드 코드
+    period_data:
+      type: string
+      description: "성과 데이터 (JSON 형식 또는 요약문)"
+    ai_model:
+      type: string
+      description: "사용할 AI 모델 (claude 또는 gpt)"
+      enum:
+        - claude
+        - gpt
+      default: claude
+    comment_type:
+      type: string
+      description: "코멘트 유형 (operation: 운용코멘트, outlook: 시장전망, both: 모두)"
+      enum:
+        - operation
+        - outlook
+        - both
+      default: both
+  required:
+    - fund_code
+    - period_data

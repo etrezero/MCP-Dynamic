@@ -1,0 +1,17 @@
+name: welcome
+version: 1.0.0
+description: Dynamic MCP Tool Registry 환영 메시지 및 빠른 시작 가이드
+tags:
+  - welcome
+  - quickstart
+  - intro
+
+executor:
+  type: python
+  entry: ./welcome.py
+  function: show_welcome
+
+input_schema:
+  type: object
+  properties: {}
+  required: []

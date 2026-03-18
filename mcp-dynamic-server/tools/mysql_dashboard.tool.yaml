@@ -1,0 +1,36 @@
+name: mysql_dashboard
+version: "2.1.0"
+description: "MySQL Analytics Dashboard Pro - 인터랙티브 웹 대시보드를 시작/중지/상태확인합니다. DB 쿼리, 피벗 테이블, 차트 시각화, Excel 내보내기 통합 UI. Redis 캐시 지원."
+tags:
+  - mysql
+  - dashboard
+  - database
+  - visualization
+  - pivot
+  - web-ui
+
+executor:
+  type: python
+  entry: ./mysql_dashboard.py
+  function: main
+
+input_schema:
+  type: object
+  properties:
+    action:
+      type: string
+      description: "실행 동작: start(서버 시작), stop(서버 중지), status(상태 확인)"
+      enum:
+        - start
+        - stop
+        - status
+    port:
+      type: integer
+      description: "대시보드 서버 포트 (기본값: 9004)"
+      default: 9004
+    open_browser:
+      type: boolean
+      description: "시작 시 브라우저 자동 열기 (기본값: true)"
+      default: true
+  required:
+    - action

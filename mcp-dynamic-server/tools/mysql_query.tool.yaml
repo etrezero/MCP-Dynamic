@@ -1,0 +1,66 @@
+name: mysql_query
+version: "2.0.0"
+description: "MySQL DB에 직접 쿼리를 실행합니다. 테이블/컬럼 선택, 날짜 범위, Include(AND/OR)/Exclude 필터링, 커스텀 SQL 모두 지원. Redis 캐시 자동 활용."
+tags:
+  - mysql
+  - database
+  - query
+  - filter
+
+executor:
+  type: python
+  entry: ./mysql_query.py
+  function: main
+
+input_schema:
+  type: object
+  properties:
+    mode:
+      type: string
+      description: "실행 모드: 'builder'(테이블/컬럼 선택 빌더), 'sql'(직접 SQL 실행), 'tables'(테이블 목록 조회), 'columns'(특정 테이블 컬럼 조회)"
+      enum:
+        - builder
+        - sql
+        - tables
+        - columns
+      default: builder
+    table:
+      type: string
+      description: "조회할 테이블 영문명 (builder 모드)"
+    columns:
+      type: string
+      description: "조회할 컬럼들 (쉼표 구분, 예: 'STD_DT,FUND_CD,FUND_NM'). 미지정 시 전체 컬럼"
+    start_date:
+      type: string
+      description: "시작일 (YYYY-MM-DD 또는 YYYYMMDD). 미지정 시 30일 전"
+    end_date:
+      type: string
+      description: "종료일 (YYYY-MM-DD 또는 YYYYMMDD). 미지정 시 어제"
+    date_column:
+      type: string
+      description: "날짜 필터 적용 컬럼 (미지정 시 첫번째 컬럼)"
+    filter_column:
+      type: string
+      description: "문자열 필터 적용 컬럼"
+    include_and:
+      type: string
+      description: "Include AND 필터 (쉼표 구분, 모든 키워드 포함)"
+    include_or:
+      type: string
+      description: "Include OR 필터 (쉼표 구분, 하나라도 포함)"
+    exclude:
+      type: string
+      description: "Exclude 필터 (쉼표 구분, 하나라도 포함 시 제외)"
+    sql:
+      type: string
+      description: "직접 실행할 SQL 쿼리 (sql 모드)"
+    limit:
+      type: integer
+      description: "결과 최대 행 수 (기본값: 500)"
+      default: 500
+    use_cache:
+      type: boolean
+      description: "Redis 캐시 사용 여부 (기본값: true)"
+      default: true
+  required:
+    - mode

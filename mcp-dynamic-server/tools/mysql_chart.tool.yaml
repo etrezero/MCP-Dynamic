@@ -1,0 +1,92 @@
+name: mysql_chart
+version: "2.0.0"
+description: "MySQL 데이터를 시각화하여 차트 이미지(PNG/HTML)로 저장합니다. 라인, 바, 파이, 히트맵, 스캐터 차트 지원. 쿼리→피벗→차트 원스텝 처리."
+tags:
+  - mysql
+  - chart
+  - visualization
+  - plotly
+
+executor:
+  type: python
+  entry: ./mysql_chart.py
+  function: main
+
+input_schema:
+  type: object
+  properties:
+    chart_type:
+      type: string
+      description: "차트 종류: line, bar, pie, heatmap, scatter, stacked_bar"
+      enum:
+        - line
+        - bar
+        - pie
+        - heatmap
+        - scatter
+        - stacked_bar
+      default: line
+    table:
+      type: string
+      description: "조회할 테이블 영문명"
+    columns:
+      type: string
+      description: "SELECT할 컬럼들 (쉼표 구분)"
+    start_date:
+      type: string
+      description: "시작일 (YYYY-MM-DD)"
+    end_date:
+      type: string
+      description: "종료일 (YYYY-MM-DD)"
+    filter_column:
+      type: string
+      description: "문자열 필터 컬럼"
+    include_and:
+      type: string
+      description: "AND 포함 필터"
+    include_or:
+      type: string
+      description: "OR 포함 필터"
+    exclude:
+      type: string
+      description: "제외 필터"
+    pivot_index:
+      type: string
+      description: "피벗 행 컬럼 (쉼표 구분)"
+    pivot_columns:
+      type: string
+      description: "피벗 열 컬럼 (쉼표 구분)"
+    pivot_values:
+      type: string
+      description: "피벗 값 컬럼 (쉼표 구분)"
+    aggfunc:
+      type: string
+      description: "집계 함수"
+      default: sum
+    sql:
+      type: string
+      description: "직접 SQL (table/columns 대신)"
+    title:
+      type: string
+      description: "차트 제목 (미지정 시 자동 생성)"
+    output_format:
+      type: string
+      description: "출력 형식: png, html, both"
+      enum:
+        - png
+        - html
+        - both
+      default: png
+    output_path:
+      type: string
+      description: "저장 경로 (미지정 시 C:\\Covenant\\Data\\charts\\)"
+    width:
+      type: integer
+      description: "차트 너비 (px, 기본: 1200)"
+      default: 1200
+    height:
+      type: integer
+      description: "차트 높이 (px, 기본: 600)"
+      default: 600
+  required:
+    - chart_type

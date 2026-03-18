@@ -1,0 +1,38 @@
+name: fund_performance_analyzer
+version: 1.0.0
+description: 펀드 성과 분석 - 기간수익률, 기여수익률, NAV 추세 분석
+tags:
+  - fund
+  - performance
+  - analysis
+  - report
+
+executor:
+  type: python
+  entry: ./fund_performance_analyzer.py
+  function: analyze_performance
+
+input_schema:
+  type: object
+  properties:
+    fund_code:
+      type: string
+      description: "펀드 코드 (예: 2JM08, 2JM14, 06K04)"
+    start_date:
+      type: string
+      description: 시작일 (YYYY-MM-DD)
+    end_date:
+      type: string
+      description: 종료일 (YYYY-MM-DD)
+    db_host:
+      type: string
+      description: 데이터베이스 호스트
+      default: "192.168.195.55"
+    db_name:
+      type: string
+      description: 데이터베이스 이름
+      default: "dt"
+  required:
+    - fund_code
+    - start_date
+    - end_date

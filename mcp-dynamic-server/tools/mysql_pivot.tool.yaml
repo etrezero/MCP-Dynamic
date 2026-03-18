@@ -1,0 +1,76 @@
+name: mysql_pivot
+version: "2.0.0"
+description: "MySQL 쿼리 결과를 피벗 테이블로 변환합니다. 행/열/값/집계함수를 지정하여 데이터를 재구성합니다. 쿼리 실행 → 피벗 → 결과 반환 원스텝 처리."
+tags:
+  - mysql
+  - pivot
+  - analysis
+  - aggregation
+
+executor:
+  type: python
+  entry: ./mysql_pivot.py
+  function: main
+
+input_schema:
+  type: object
+  properties:
+    table:
+      type: string
+      description: "조회할 테이블 영문명"
+    columns:
+      type: string
+      description: "SELECT할 컬럼들 (쉼표 구분)"
+    start_date:
+      type: string
+      description: "시작일 (YYYY-MM-DD)"
+    end_date:
+      type: string
+      description: "종료일 (YYYY-MM-DD)"
+    filter_column:
+      type: string
+      description: "문자열 필터 컬럼"
+    include_and:
+      type: string
+      description: "AND 포함 필터 (쉼표 구분)"
+    include_or:
+      type: string
+      description: "OR 포함 필터 (쉼표 구분)"
+    exclude:
+      type: string
+      description: "제외 필터 (쉼표 구분)"
+    pivot_index:
+      type: string
+      description: "피벗 행(index) 컬럼들 (쉼표 구분, 예: 'STD_DT')"
+    pivot_columns:
+      type: string
+      description: "피벗 열(columns) 컬럼들 (쉼표 구분, 예: 'ITEM_NM')"
+    pivot_values:
+      type: string
+      description: "피벗 값(values) 컬럼들 (쉼표 구분, 예: 'NAST_TAMT_AGNST_WGH')"
+    aggfunc:
+      type: string
+      description: "집계 함수: sum, mean, count, min, max, std"
+      enum:
+        - sum
+        - mean
+        - count
+        - min
+        - max
+        - std
+      default: sum
+    fill_value:
+      type: number
+      description: "결측값 대체 값 (기본: 0)"
+      default: 0
+    sql:
+      type: string
+      description: "직접 SQL을 지정할 경우 (table/columns 대신 사용)"
+    limit:
+      type: integer
+      description: "원본 쿼리 최대 행 수 (기본: 5000)"
+      default: 5000
+  required:
+    - pivot_index
+    - pivot_columns
+    - pivot_values

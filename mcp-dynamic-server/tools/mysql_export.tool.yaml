@@ -1,0 +1,76 @@
+name: mysql_export
+version: "2.0.0"
+description: "MySQL 쿼리 결과 또는 피벗 테이블을 Excel(.xlsx) 또는 CSV 파일로 내보냅니다. 다중 시트 지원, 숫자 포맷, 헤더 스타일링 자동 적용."
+tags:
+  - mysql
+  - export
+  - excel
+  - csv
+
+executor:
+  type: python
+  entry: ./mysql_export.py
+  function: main
+
+input_schema:
+  type: object
+  properties:
+    format:
+      type: string
+      description: "출력 형식: xlsx, csv"
+      enum:
+        - xlsx
+        - csv
+      default: xlsx
+    table:
+      type: string
+      description: "조회할 테이블 영문명"
+    columns:
+      type: string
+      description: "SELECT할 컬럼들 (쉼표 구분)"
+    start_date:
+      type: string
+      description: "시작일 (YYYY-MM-DD)"
+    end_date:
+      type: string
+      description: "종료일 (YYYY-MM-DD)"
+    filter_column:
+      type: string
+      description: "문자열 필터 컬럼"
+    include_and:
+      type: string
+      description: "AND 포함 필터"
+    include_or:
+      type: string
+      description: "OR 포함 필터"
+    exclude:
+      type: string
+      description: "제외 필터"
+    pivot_index:
+      type: string
+      description: "피벗 행 컬럼 (쉼표 구분)"
+    pivot_columns:
+      type: string
+      description: "피벗 열 컬럼 (쉼표 구분)"
+    pivot_values:
+      type: string
+      description: "피벗 값 컬럼 (쉼표 구분)"
+    aggfunc:
+      type: string
+      description: "집계 함수"
+      default: sum
+    sql:
+      type: string
+      description: "직접 SQL"
+    output_path:
+      type: string
+      description: "저장 경로 (미지정 시 C:\\Covenant\\Data\\exports\\)"
+    sheet_name:
+      type: string
+      description: "시트명 (기본: QueryResults 또는 PivotResults)"
+    limit:
+      type: integer
+      description: "최대 행 수 (기본: 10000)"
+      default: 10000
+  required:
+    - format

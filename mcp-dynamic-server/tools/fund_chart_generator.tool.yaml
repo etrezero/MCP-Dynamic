@@ -1,0 +1,45 @@
+name: fund_chart_generator
+version: 1.0.0
+description: 펀드 리포트용 차트 생성 (포트폴리오, 성과, 기여도, NAV 추세)
+tags:
+  - fund
+  - chart
+  - visualization
+  - report
+
+executor:
+  type: python
+  entry: ./fund_chart_generator.py
+  function: generate_charts
+
+input_schema:
+  type: object
+  properties:
+    fund_code:
+      type: string
+      description: 펀드 코드
+    start_date:
+      type: string
+      description: "시작일 (YYYY-MM-DD)"
+    end_date:
+      type: string
+      description: "종료일 (YYYY-MM-DD)"
+    chart_types:
+      type: array
+      description: "생성할 차트 유형 목록"
+      items:
+        type: string
+        enum:
+          - portfolio
+          - performance
+          - contribution
+          - nav_trend
+      default: ["portfolio", "performance", "nav_trend"]
+    output_dir:
+      type: string
+      description: 차트 저장 디렉토리
+      default: "./output/charts"
+  required:
+    - fund_code
+    - start_date
+    - end_date

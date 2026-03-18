@@ -1,0 +1,25 @@
+name: help
+version: 1.0.0
+description: Dynamic MCP Tool Registry 사용 방법 및 도구 등록 가이드를 제공합니다
+tags:
+  - help
+  - guide
+  - documentation
+
+executor:
+  type: python
+  entry: ./help.py
+  function: show_help
+
+input_schema:
+  type: object
+  properties:
+    topic:
+      type: string
+      description: 도움말 주제 (usage, register, examples 중 선택, 기본값은 전체 안내)
+      enum:
+        - usage
+        - register
+        - examples
+        - all
+  required: []
