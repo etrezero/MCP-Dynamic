@@ -19,6 +19,13 @@ from watchdog.events import FileSystemEventHandler, FileSystemEvent
 import yaml
 import importlib.util
 import threading
+import re
+
+# HTTP 프록시용
+try:
+    import requests as http_requests
+except ImportError:
+    http_requests = None
 
 # 저레벨 MCP SDK
 from mcp.server import Server
@@ -74,6 +81,71 @@ class ToolDefinition:
             logger.error(f"도구 파일 파싱 실패 {file_path}: {e}")
             return None
     
+    @classmethod
+    def from_component(cls, component: dict, endpoint: str, api_base: str = "http://localhost:8000") -> Optional['ToolDefinition']:
+        """components.json 항목에서 API 엔드포인트를 도구로 변환"""
+        try:
+            comp_id = component.get('id', 'unknown')
+            title = component.get('title', comp_id)
+            service = component.get('service', '')
+
+            # 엔드포인트에서 도구 이름 생성: /api/v1/fred-macro/gdp → fred_macro_gdp
+            # {param} 형태의 경로 파라미터에서 중괄호 제거 (MCP tool name 패턴: ^[a-zA-Z0-9_-]{1,64}$)
+            clean = endpoint.replace('/api/v1/', '').replace('{', '').replace('}', '').replace('/', '_').replace('-', '_').strip('_')
+
+            # MCP 전체 이름(mcp__dynamic-tools-hotreload__ + api_xxx)이
+            # 64자를 넘지 않도록 긴 세그먼트 축약
+            _SEGMENT_SHORTEN = {
+                'portfolio_backtest': 'portfolio_bt',
+                'tdf_backtest': 'tdf_bt',
+                'efficient_frontier': 'eff_frontier',
+            }
+            for long, short in _SEGMENT_SHORTEN.items():
+                if long in clean:
+                    clean = clean.replace(long, short, 1)
+
+            tool_name = f"api_{clean}"
+
+            # 엔드포인트의 마지막 세그먼트를 동작 설명에 사용
+            last_segment = endpoint.rstrip('/').split('/')[-1]
+
+            description = f"[{title}] {last_segment} API 호출 ({endpoint})"
+
+            input_schema = {
+                "type": "object",
+                "properties": {
+                    "method": {
+                        "type": "string",
+                        "enum": ["GET", "POST"],
+                        "default": "GET",
+                        "description": "HTTP 메서드"
+                    },
+                    "params": {
+                        "type": "string",
+                        "default": "",
+                        "description": "쿼리 파라미터 (JSON 문자열, 예: {\"period\":\"5y\"})"
+                    }
+                }
+            }
+
+            executor = {
+                "type": "http_proxy",
+                "url": f"{api_base}{endpoint}",
+                "method": "GET"
+            }
+
+            return cls(
+                name=tool_name,
+                description=description,
+                input_schema=input_schema,
+                executor=executor,
+                file_path=Path("__components_json__"),
+                tags=[comp_id, service, "auto-api"]
+            )
+        except Exception as e:
+            logger.error(f"컴포넌트→도구 변환 실패 ({endpoint}): {e}")
+            return None
+
     def to_mcp_tool(self) -> Tool:
         """MCP Tool 객체로 변환"""
         return Tool(
@@ -99,6 +171,8 @@ class ToolExecutor:
             return await ToolExecutor._execute_javascript(tool_def, arguments)
         elif executor_type == 'shell':
             return await ToolExecutor._execute_shell(tool_def, arguments)
+        elif executor_type == 'http_proxy':
+            return await ToolExecutor._execute_http_proxy(tool_def, arguments)
         else:
             error_msg = f"지원하지 않는 실행기 타입: {executor_type}"
             logger.error(error_msg)
@@ -198,6 +272,54 @@ class ToolExecutor:
             logger.error(f"Shell 실행 오류: {e}")
             return f"실행 오류: {str(e)}"
 
+    @staticmethod
+    async def _execute_http_proxy(tool_def: ToolDefinition, arguments: dict) -> str:
+        """FastAPI 엔드포인트 HTTP 프록시 호출"""
+        if http_requests is None:
+            return "오류: requests 패키지가 설치되지 않았습니다. pip install requests"
+        try:
+            url = tool_def.executor.get('url', '')
+            method = arguments.get('method', tool_def.executor.get('method', 'GET')).upper()
+            params_str = arguments.get('params', '')
+
+            # params JSON 파싱
+            params = {}
+            if params_str:
+                try:
+                    params = json.loads(params_str) if isinstance(params_str, str) else params_str
+                except json.JSONDecodeError:
+                    # key=value 형태 시도
+                    for pair in str(params_str).split('&'):
+                        if '=' in pair:
+                            k, v = pair.split('=', 1)
+                            params[k.strip()] = v.strip()
+
+            logger.info(f"[HTTP_PROXY] {method} {url} params={params}")
+
+            if method == 'GET':
+                resp = http_requests.get(url, params=params, timeout=30)
+            elif method == 'POST':
+                resp = http_requests.post(url, json=params, timeout=30)
+            else:
+                return f"지원하지 않는 HTTP 메서드: {method}"
+
+            if resp.ok:
+                try:
+                    data = resp.json()
+                    return json.dumps(data, ensure_ascii=False, indent=2, default=str)
+                except Exception:
+                    return resp.text[:5000]
+            else:
+                return f"HTTP {resp.status_code}: {resp.text[:500]}"
+
+        except http_requests.exceptions.ConnectionError:
+            return f"연결 실패: FastAPI 서버(localhost:8000)가 실행 중인지 확인하세요."
+        except http_requests.exceptions.Timeout:
+            return "요청 시간 초과 (30초)"
+        except Exception as e:
+            logger.error(f"HTTP 프록시 오류: {e}", exc_info=True)
+            return f"HTTP 프록시 오류: {str(e)}"
+
 
 class DynamicToolRegistry:
     """동적 도구 레지스트리 (Hot Reload 지원)"""
@@ -215,21 +337,68 @@ class DynamicToolRegistry:
         self._event_loop = loop
         
     def scan_tools(self):
-        """tools 디렉토리를 스캔하여 모든 도구 로드"""
+        """tools 디렉토리 + components.json API 엔드포인트를 스캔하여 모든 도구 로드"""
         logger.info(f"도구 디렉토리 스캔: {self.tools_dir}")
-        
+
         if not self.tools_dir.exists():
             logger.warning(f"도구 디렉토리가 존재하지 않음: {self.tools_dir}")
             self.tools_dir.mkdir(parents=True, exist_ok=True)
             return
-        
+
+        # 1) 기존 YAML 도구 스캔
         tool_files = list(self.tools_dir.rglob("*.tool.yaml")) + \
                      list(self.tools_dir.rglob("*.tool.yml"))
-        
-        logger.info(f"발견된 도구 파일: {len(tool_files)}개")
-        
+
+        logger.info(f"발견된 YAML 도구 파일: {len(tool_files)}개")
+
         for file_path in tool_files:
-            self.load_tool(file_path, notify=False)  # 초기 로드 시 알림 안 보냄
+            self.load_tool(file_path, notify=False)
+
+        # 2) components.json에서 API 엔드포인트 자동 등록
+        self._scan_components_json()
+
+    def _scan_components_json(self):
+        """JSX React Vite의 components.json에서 API 엔드포인트를 MCP 도구로 자동 변환"""
+        # components.json 경로 탐색
+        search_paths = [
+            Path(__file__).resolve().parent.parent.parent / "JSX React Vite" / "components.json",
+            Path("D:/Covenant/Docker_app/JSX React Vite/components.json"),
+        ]
+
+        components_path = None
+        for p in search_paths:
+            if p.exists():
+                components_path = p
+                break
+
+        if not components_path:
+            logger.info("[COMPONENTS] components.json을 찾을 수 없음 — API 자동 등록 건너뜀")
+            return
+
+        try:
+            with open(components_path, 'r', encoding='utf-8') as f:
+                components = json.load(f)
+
+            api_count = 0
+            for comp in components:
+                if not comp.get('hasAPI'):
+                    continue
+
+                endpoints = comp.get('apiEndpoints', [])
+                if isinstance(endpoints, str):
+                    endpoints = [ep.strip() for ep in endpoints.split(',') if ep.strip()]
+
+                for endpoint in endpoints:
+                    tool_def = ToolDefinition.from_component(comp, endpoint)
+                    if tool_def:
+                        with self._lock:
+                            self.tools[tool_def.name] = tool_def
+                        api_count += 1
+
+            logger.info(f"[COMPONENTS] components.json에서 {api_count}개 API 도구 자동 등록 완료")
+
+        except Exception as e:
+            logger.error(f"[COMPONENTS] components.json 파싱 오류: {e}", exc_info=True)
     
     def load_tool(self, file_path: Path, notify: bool = True):
         """도구 파일 로드 및 등록"""

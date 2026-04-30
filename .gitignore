@@ -19,3 +19,11 @@ config_backups/
 # OS
 Thumbs.db
 .DS_Store
+
+# Backups
+*.bak
+*.bak2
+
+# Temp scripts
+schema_output.txt
+test_mcp.py

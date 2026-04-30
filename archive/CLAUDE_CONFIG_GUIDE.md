@@ -55,7 +55,7 @@ notepad "$env:APPDATA\Claude\claude_desktop_config.json"
     "dynamic-tools": {
       "command": "python",
       "args": [
-        "c:\\Covenant\\Docker_app\\MCP_Dynamic\\mcp-dynamic-server\\server.py"
+        "d:\\Covenant\\Docker_app\\MCP_Dynamic\\mcp-dynamic-server\\server.py"
       ]
     }
   }
@@ -84,7 +84,7 @@ $config = Get-Content $configFile -Raw | ConvertFrom-Json
 # 3. dynamic-tools 추가 (기존 서버는 그대로 유지)
 $config.mcpServers | Add-Member -MemberType NoteProperty -Name "dynamic-tools" -Value @{
     command = "python"
-    args = @("c:\\Covenant\\Docker_app\\MCP_Dynamic\\mcp-dynamic-server\\server.py")
+    args = @("d:\\Covenant\\Docker_app\\MCP_Dynamic\\mcp-dynamic-server\\server.py")
 } -Force
 
 # 4. 저장
@@ -150,7 +150,7 @@ Copy-Item "$env:APPDATA\Claude\claude_desktop_config.backup.json" "$env:APPDATA\
     "dynamic-tools": {
       "command": "python",
       "args": [
-        "c:\\Covenant\\Docker_app\\MCP_Dynamic\\mcp-dynamic-server\\server.py"
+        "d:\\Covenant\\Docker_app\\MCP_Dynamic\\mcp-dynamic-server\\server.py"
       ]
     }
   }
@@ -165,7 +165,7 @@ Copy-Item "$env:APPDATA\Claude\claude_desktop_config.backup.json" "$env:APPDATA\
     "dynamic-tools": {
       "command": "python",
       "args": [
-        "c:\\Covenant\\Docker_app\\MCP_Dynamic\\mcp-dynamic-server\\server.py"
+        "d:\\Covenant\\Docker_app\\MCP_Dynamic\\mcp-dynamic-server\\server.py"
       ]
     }
   }

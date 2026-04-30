@@ -24,7 +24,7 @@ DB_CONFIG = {
     'read_timeout': 60
 }
 
-DEFAULT_OUTPUT = r'C:\Covenant\Data\exports'
+DEFAULT_OUTPUT = r'D:\Covenant\Data\exports'
 
 # ─── Tableau 색상 (헤더용) ───────────────────────────────
 HEADER_BG = '4E79A7'

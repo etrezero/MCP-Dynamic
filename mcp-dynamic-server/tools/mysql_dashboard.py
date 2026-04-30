@@ -12,7 +12,7 @@ import time
 import psutil
 
 # 대시보드 스크립트 경로
-DASHBOARD_SCRIPT = r"C:\Covenant\Docker_app\MySQL\DB_mySQL_Pivot_시각화.py"
+DASHBOARD_SCRIPT = r"D:\Covenant\Docker_app\MySQL\DB_mySQL_Pivot_시각화.py"
 DEFAULT_PORT = 9004
 PID_FILE = os.path.join(os.path.dirname(__file__), ".mysql_dashboard.pid")
 

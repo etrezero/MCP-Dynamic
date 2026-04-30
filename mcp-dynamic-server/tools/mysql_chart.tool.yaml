@@ -79,7 +79,7 @@ input_schema:
       default: png
     output_path:
       type: string
-      description: "저장 경로 (미지정 시 C:\\Covenant\\Data\\charts\\)"
+      description: "저장 경로 (미지정 시 D:\\Covenant\\Data\\charts\\)"
     width:
       type: integer
       description: "차트 너비 (px, 기본: 1200)"

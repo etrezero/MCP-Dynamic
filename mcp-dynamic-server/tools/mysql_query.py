@@ -25,7 +25,7 @@ DB_CONFIG = {
 if os.path.exists('/app/0.DB_Table.json'):
     PATH_DB_JSON = '/app/0.DB_Table.json'
 else:
-    PATH_DB_JSON = r'C:\Covenant\Docker_app\MySQL\0.DB_Table.json'
+    PATH_DB_JSON = r'D:\Covenant\Docker_app\MySQL\0.DB_Table.json'
 
 # ─── Redis 설정 ──────────────────────────────────────────
 REDIS_HOST = os.getenv('REDIS_HOST', 'localhost')

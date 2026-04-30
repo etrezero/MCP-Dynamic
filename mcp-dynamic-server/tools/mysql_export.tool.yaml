@@ -64,7 +64,7 @@ input_schema:
       description: "직접 SQL"
     output_path:
       type: string
-      description: "저장 경로 (미지정 시 C:\\Covenant\\Data\\exports\\)"
+      description: "저장 경로 (미지정 시 D:\\Covenant\\Data\\exports\\)"
     sheet_name:
       type: string
       description: "시트명 (기본: QueryResults 또는 PivotResults)"

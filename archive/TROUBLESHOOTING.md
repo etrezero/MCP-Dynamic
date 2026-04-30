@@ -12,7 +12,7 @@ JSON 토큰 오류가 발생하고 있습니다.
     "dynamic-tools": {
       "command": "python",
       "args": [
-        "c:\\Covenant\\Docker_app\\MCP_Dynamic\\mcp-dynamic-server\\server.py"
+        "d:\\Covenant\\Docker_app\\MCP_Dynamic\\mcp-dynamic-server\\server.py"
       ]
     }
   }
@@ -31,8 +31,8 @@ JSON 토큰 오류가 발생하고 있습니다.
 {
   "mcpServers": {
     "local-data-stdio": {
-      "command": "C:\\Covenant\\Docker_app\\.venv_integrated\\Scripts\\python.exe",
-      "args": ["C:\\Covenant\\Docker_app\\MCP_GPT\\main_stdio.py"],
+      "command": "D:\\Covenant\\Docker_app\\.venv_integrated\\Scripts\\python.exe",
+      "args": ["D:\\Covenant\\Docker_app\\MCP_GPT\\main_stdio.py"],
       "env": {
         "DB_HOST": "192.168.195.55",
         "DB_PORT": "3306",
@@ -44,7 +44,7 @@ JSON 토큰 오류가 발생하고 있습니다.
     "dynamic-tools": {
       "command": "python",
       "args": [
-        "c:\\Covenant\\Docker_app\\MCP_Dynamic\\mcp-dynamic-server\\server.py"
+        "d:\\Covenant\\Docker_app\\MCP_Dynamic\\mcp-dynamic-server\\server.py"
       ]
     }
   }
@@ -64,19 +64,19 @@ where.exe python
 
 ### 2. 서버 파일 존재 확인
 ```powershell
-Test-Path "c:\Covenant\Docker_app\MCP_Dynamic\mcp-dynamic-server\server.py"
-Test-Path "C:\Covenant\Docker_app\MCP_GPT\main_stdio.py"
+Test-Path "d:\Covenant\Docker_app\MCP_Dynamic\mcp-dynamic-server\server.py"
+Test-Path "D:\Covenant\Docker_app\MCP_GPT\main_stdio.py"
 ```
 
 ### 3. 수동 서버 테스트
 ```powershell
 # dynamic-tools 서버 테스트
-cd c:\Covenant\Docker_app\MCP_Dynamic\mcp-dynamic-server
+cd d:\Covenant\Docker_app\MCP_Dynamic\mcp-dynamic-server
 python server.py
 
 # local-data-stdio 서버 테스트
-cd C:\Covenant\Docker_app\MCP_GPT
-C:\Covenant\Docker_app\.venv_integrated\Scripts\python.exe main_stdio.py
+cd D:\Covenant\Docker_app\MCP_GPT
+D:\Covenant\Docker_app\.venv_integrated\Scripts\python.exe main_stdio.py
 ```
 
 ### 4. 설정 파일 초기화 (최후의 수단)
@@ -124,7 +124,7 @@ Get-Content "$env:APPDATA\Claude\claude_desktop_config.json" -Raw | ConvertFrom-
   "mcpServers": {
     "dynamic-tools": {
       "command": "python",
-      "args": ["c:\\Covenant\\Docker_app\\MCP_Dynamic\\mcp-dynamic-server\\server.py"]
+      "args": ["d:\\Covenant\\Docker_app\\MCP_Dynamic\\mcp-dynamic-server\\server.py"]
     }
   }
 }
@@ -137,8 +137,8 @@ Get-Content "$env:APPDATA\Claude\claude_desktop_config.json" -Raw | ConvertFrom-
 {
   "mcpServers": {
     "local-data-stdio": {
-      "command": "C:\\Covenant\\Docker_app\\.venv_integrated\\Scripts\\python.exe",
-      "args": ["C:\\Covenant\\Docker_app\\MCP_GPT\\main_stdio.py"],
+      "command": "D:\\Covenant\\Docker_app\\.venv_integrated\\Scripts\\python.exe",
+      "args": ["D:\\Covenant\\Docker_app\\MCP_GPT\\main_stdio.py"],
       "env": {
         "DB_HOST": "192.168.195.55",
         "DB_PORT": "3306",
@@ -149,7 +149,7 @@ Get-Content "$env:APPDATA\Claude\claude_desktop_config.json" -Raw | ConvertFrom-
     },
     "dynamic-tools": {
       "command": "python",
-      "args": ["c:\\Covenant\\Docker_app\\MCP_Dynamic\\mcp-dynamic-server\\server.py"]
+      "args": ["d:\\Covenant\\Docker_app\\MCP_Dynamic\\mcp-dynamic-server\\server.py"]
     }
   }
 }

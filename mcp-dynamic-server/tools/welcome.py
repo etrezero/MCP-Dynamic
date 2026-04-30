@@ -52,7 +52,7 @@ def show_welcome() -> str:
 📚 예시: 기존 스크립트 등록
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-"C:\\Covenant\\Docker_app\\MySQL\\DB_mySQL_Pivot_시각화.py를 
+"D:\\Covenant\\Docker_app\\MySQL\\DB_mySQL_Pivot_시각화.py를 
 MCP 도구로 등록해줘.
 
 도구 이름: mysql_pivot_visualizer

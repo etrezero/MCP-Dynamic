@@ -66,7 +66,7 @@ tools/ 폴더에 .tool.yaml과 .py 파일 생성해주고,
 
 예시 1: 기존 스크립트 등록
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-"C:\\Covenant\\Docker_app\\MySQL\\DB_mySQL_Pivot_시각화.py 파일을
+"D:\\Covenant\\Docker_app\\MySQL\\DB_mySQL_Pivot_시각화.py 파일을
 MCP 도구로 등록해줘.
 
 도구 이름: mysql_pivot_visualizer

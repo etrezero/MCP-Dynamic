@@ -26,7 +26,7 @@ from pathlib import Path
 # 상수
 # ============================================================================
 
-PROJECT_DIR = Path(r"C:\Covenant\Docker_app\JSX React Vite")
+PROJECT_DIR = Path(r"D:\Covenant\Docker_app\JSX React Vite")
 SRC_DIR = PROJECT_DIR / "src"
 SERVICES_DIR = PROJECT_DIR / "services"
 COMPONENTS_FILE = PROJECT_DIR / "components.json"

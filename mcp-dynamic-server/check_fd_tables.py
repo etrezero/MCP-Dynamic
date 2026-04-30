@@ -1,10 +1,11 @@
+import os
 import pymysql
 import pandas as pd
 
 conn = pymysql.connect(
-    host='192.168.195.55',
-    user='solution',
-    password='Solution123!',
+    host=os.environ.get("DB_HOST", "localhost"),
+    user=os.environ.get("DB_USER", ""),
+    password=os.environ.get("DB_PASS", ""),
     database='dt',
     charset='utf8mb4'
 )

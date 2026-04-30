@@ -41,7 +41,7 @@ DB_CONFIG = {
 }
 
 # ─── 출력 경로 ───────────────────────────────────────────
-DEFAULT_OUTPUT = r'C:\Covenant\Data\charts'
+DEFAULT_OUTPUT = r'D:\Covenant\Data\charts'
 
 
 def _fetch_data(table=None, columns=None, start_date=None, end_date=None,
