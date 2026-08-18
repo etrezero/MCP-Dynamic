@@ -158,9 +158,9 @@ def main(path: str = "", action: str = "plain", format: str = "native",
     shutil.copyfile(src, dst)
 
     detect = P.detect(dst, name)
-    if action == "plain" and fmt == "pdf" and detect["application"] != "excel":
-        return {"error": "평문 PDF 는 Excel 문서만 가능합니다 "
-                         "(Word·PowerPoint 는 PDF 저장 시 DRM 이 재적용됨)"}
+    if action == "plain" and fmt == "pdf" and detect["application"] == "word":
+        return {"error": "평문 PDF 는 Excel·PowerPoint 만 가능합니다 "
+                         "(Word 는 PDF 저장 시 DRM 이 재적용됨 — 평문 DOCX 로 받으세요)"}
 
     P.write_job({"job_id": jid, "status": "QUEUED", "step": "queued", "progress": 3,
                  "message": "대기 중", "source_path": dst, "detect": detect,
