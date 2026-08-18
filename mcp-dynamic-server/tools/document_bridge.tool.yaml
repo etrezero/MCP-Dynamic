@@ -1,0 +1,63 @@
+name: document_bridge
+version: "1.0.0"
+description: >
+  Office 문서(xlsx/docx/pptx)를 Windows Office 자동화로 변환하고 브라우저 다운로드 URL을 반환합니다.
+  action=plain 은 인가된 Office 세션이 보여주는 값을 읽어 새 파일로 재작성한 사본(서식·수식 제외),
+  action=export 는 PDF 내보내기(원본이 DRM이면 산출물도 DRM 유지), action=original 은 원본 사본입니다.
+  경로는 서버 allowlist(D:\Covenant, K:\부서 공유, 사용자 Downloads/Desktop/Documents) 안에서만 허용되고,
+  원본은 읽기 전용으로만 다루며 모든 호출이 감사로그에 남습니다. Office 변환은 10~90초 걸립니다.
+tags:
+  - office
+  - excel
+  - word
+  - powerpoint
+  - pdf
+  - document
+
+executor:
+  type: python
+  entry: ./document_bridge.py
+  function: main
+
+input_schema:
+  type: object
+  properties:
+    path:
+      type: string
+      description: "변환할 문서의 서버 경로 (예: K:\\부서 공유\\솔루션운용부\\...\\운용보고서.xlsx)"
+    action:
+      type: string
+      description: "plain=값 재작성 평문 사본, export=PDF 내보내기, original=원본 사본"
+      enum:
+        - plain
+        - export
+        - original
+      default: plain
+    format:
+      type: string
+      description: "plain: native(xlsx/docx/pptx) 또는 pdf(Excel 한정) / export: pdf"
+      enum:
+        - native
+        - pdf
+      default: native
+    sheets:
+      type: array
+      description: "Excel 전용 — 처리할 시트 이름 목록 (비우면 전체)"
+      items:
+        type: string
+    force:
+      type: boolean
+      description: "페이지 상한(500p) 초과에도 강행"
+      default: false
+    wait:
+      type: boolean
+      description: "완료까지 대기(기본). false 면 job_id 만 즉시 반환"
+      default: true
+    timeout_sec:
+      type: integer
+      description: "대기 상한 초 (기본 300)"
+      default: 300
+    job_id:
+      type: string
+      description: "이미 시작한 작업의 상태만 조회할 때 사용 (path 대신)"
+  required: []
