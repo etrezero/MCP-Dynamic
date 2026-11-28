@@ -21,6 +21,7 @@ import asyncio
 import importlib.util
 import time
 import logging
+import re
 from pathlib import Path
 from datetime import datetime
 from typing import Any, Dict, List, Optional
@@ -59,6 +60,11 @@ class MCPRunRequest(BaseModel):
     """MCP 도구 실행 요청"""
     tool: str
     params: Optional[Dict[str, Any]] = None
+
+
+class MCPPrepareRequest(BaseModel):
+    """MCP 도구 모듈 사전 준비 요청 (함수는 실행하지 않음)"""
+    tool: str
 
 
 class MCPRunResponse(BaseModel):
@@ -155,8 +161,22 @@ class HTTPToolRegistry:
 
     async def _execute_python(self, tool_data: Dict, params: Dict[str, Any]) -> Any:
         """Python 스크립트 실행"""
+        module, function_name, _ = self._load_python_module(tool_data)
+        func = getattr(module, function_name)
+        result = func(**(params or {}))
+
+        if asyncio.iscoroutine(result):
+            result = await result
+
+        return result
+
+    def _load_python_module(self, tool_data: Dict):
+        """Python 모듈과 진입 함수를 검증하고 캐시한다. 도구 함수는 호출하지 않는다."""
         defn = tool_data['definition']
         executor = defn.get('executor', {})
+        executor_type = executor.get('type')
+        if executor_type != 'python':
+            raise ValueError(f"지원하지 않는 실행기 타입: {executor_type}")
         entry = executor.get('entry', '')
         function_name = executor.get('function', 'main')
 
@@ -168,7 +188,11 @@ class HTTPToolRegistry:
 
         # 모듈 로드 (캐시)
         if tool_data['module'] is None:
-            spec = importlib.util.spec_from_file_location("dynamic_tool", script_path)
+            safe_name = re.sub(r'\W+', '_', str(defn.get('name', script_path.stem)))
+            module_name = f"mcp_dynamic_{safe_name}"
+            spec = importlib.util.spec_from_file_location(module_name, script_path)
+            if spec is None or spec.loader is None:
+                raise ImportError(f"모듈 로더 생성 실패: {script_path}")
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
             tool_data['module'] = module
@@ -178,13 +202,24 @@ class HTTPToolRegistry:
         if not hasattr(module, function_name):
             raise AttributeError(f"함수 없음: {function_name}")
 
-        func = getattr(module, function_name)
-        result = func(**(params or {}))
+        return module, function_name, script_path
 
-        if asyncio.iscoroutine(result):
-            result = await result
-
-        return result
+    def prepare_tool(self, name: str) -> Dict[str, Any]:
+        """도구 모듈만 사전 로드하여 첫 실행 지연을 줄인다."""
+        tool_data = self._tools.get(name)
+        if not tool_data:
+            raise KeyError(f"도구를 찾을 수 없음: {name}")
+        was_cached = tool_data['module'] is not None
+        module, function_name, script_path = self._load_python_module(tool_data)
+        return {
+            'tool': name,
+            'ready': True,
+            'cached': was_cached,
+            'module': module.__name__,
+            'function': function_name,
+            'source': script_path.name,
+            'executed': False,
+        }
 
 
 # ============================================================================
@@ -218,6 +253,31 @@ async def list_tools():
     """
     registry = get_registry()
     return registry.list_tools()
+
+
+@router.post("/prepare", response_model=MCPRunResponse)
+async def prepare_tool(request: MCPPrepareRequest):
+    """도구 모듈만 미리 로드한다. 도구 함수와 외부 작업은 실행하지 않는다."""
+    registry = get_registry()
+    start_time = time.perf_counter()
+    try:
+        result = registry.prepare_tool(request.tool)
+        duration = time.perf_counter() - start_time
+        logger.info(f"⚡ [{request.tool}] 준비 완료 | {duration:.3f}s | executed=False")
+        return MCPRunResponse(success=True, result=result, error=None, duration=duration)
+    except KeyError as error:
+        duration = time.perf_counter() - start_time
+        logger.warning(f"⚠️ [{request.tool}] 준비 실패 | {duration:.3f}s | error={error}")
+        return JSONResponse(status_code=404, content={
+            'success': False, 'result': None, 'error': str(error), 'duration': duration
+        })
+    except Exception as error:
+        duration = time.perf_counter() - start_time
+        error_detail = f"{type(error).__name__}: {error}"
+        logger.error(f"❌ [{request.tool}] 준비 실패 | {duration:.3f}s | error={error_detail}")
+        return JSONResponse(status_code=400, content={
+            'success': False, 'result': None, 'error': error_detail, 'duration': duration
+        })
 
 
 @router.post("/run", response_model=MCPRunResponse)
@@ -342,40 +402,52 @@ async def get_execution_logs(lines: int = 100):
 
 
 @router.get("/stats")
-async def get_execution_stats():
+async def get_execution_stats(max_bytes: int = 10 * 1024 * 1024):
     """
-    실행 통계 조회 (로그 파일 기반)
+    실행 통계 조회 (로그 파일 기반).
+
+    손상된 과거 로그 바이트가 있어도 통계 엔드포인트 자체가 실패하지 않도록
+    replacement decoding을 사용한다. 대용량 로그 전체를 매 요청마다 순회하지
+    않도록 기본적으로 최근 10 MiB만 집계한다.
     """
     log_file = LOG_DIR / "mcp_bridge.log"
     if not log_file.exists():
         return {"message": "로그 파일 없음", "stats": {}}
+
+    max_bytes = max(64 * 1024, min(int(max_bytes), 100 * 1024 * 1024))
+    log_bytes = log_file.stat().st_size
+    start_offset = max(0, log_bytes - max_bytes)
+
+    with open(log_file, "rb") as f:
+        f.seek(start_offset)
+        raw = f.read(max_bytes)
+
+    lines = raw.decode("utf-8", errors="replace").splitlines()
+    # Tail reading may start in the middle of a line; ignore that partial record.
+    if start_offset and lines:
+        lines = lines[1:]
     
     stats = {
         "total_calls": 0,
         "success_calls": 0,
         "error_calls": 0,
-        "tool_stats": {}
+        "tool_stats": {},
+        "log_bytes": log_bytes,
+        "sampled_bytes": len(raw),
+        "sampled_from_tail": start_offset > 0,
     }
-    
-    with open(log_file, 'r', encoding='utf-8') as f:
-        for line in f:
-            if "✅" in line:
-                stats["success_calls"] += 1
-                stats["total_calls"] += 1
-                # 도구별 통계
-                if "[" in line and "]" in line:
-                    tool_name = line.split("[")[1].split("]")[0]
-                    if tool_name not in stats["tool_stats"]:
-                        stats["tool_stats"][tool_name] = {"success": 0, "error": 0}
-                    stats["tool_stats"][tool_name]["success"] += 1
-            elif "❌" in line:
-                stats["error_calls"] += 1
-                stats["total_calls"] += 1
-                if "[" in line and "]" in line:
-                    tool_name = line.split("[")[1].split("]")[0]
-                    if tool_name not in stats["tool_stats"]:
-                        stats["tool_stats"][tool_name] = {"success": 0, "error": 0}
-                    stats["tool_stats"][tool_name]["error"] += 1
+
+    event_pattern = re.compile(r"(✅|❌)\s+\[([^\]]+)\]")
+    for line in lines:
+        match = event_pattern.search(line)
+        if not match:
+            continue
+        marker, tool_name = match.groups()
+        outcome = "success" if marker == "✅" else "error"
+        stats["total_calls"] += 1
+        stats[f"{outcome}_calls"] += 1
+        tool = stats["tool_stats"].setdefault(tool_name, {"success": 0, "error": 0})
+        tool[outcome] += 1
     
     stats["success_rate"] = f"{(stats['success_calls'] / stats['total_calls'] * 100):.1f}%" if stats["total_calls"] > 0 else "N/A"
     
