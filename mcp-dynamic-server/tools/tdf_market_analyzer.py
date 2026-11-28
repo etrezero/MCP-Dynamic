@@ -1,41 +1,66 @@
-"""TDF 시장 분석 도구"""
+"""현재 운용 원장을 사용하는 TDF 시장 분석 도구."""
 
+import os
 import pymysql
 import pandas as pd
 import matplotlib.pyplot as plt
 from pathlib import Path
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence
 
 # 한글 폰트 설정
 plt.rcParams['font.family'] = 'Malgun Gothic'
 plt.rcParams['axes.unicode_minus'] = False
 
-def execute_query(query: str, db_config: Dict) -> pd.DataFrame:
-    """SQL 쿼리 실행"""
+SOURCE_TABLES = "DWPM10510 + DWPI10011"
+
+
+def get_db_config() -> Dict[str, Any]:
+    return {
+        'host': os.getenv('COVENANT_DB_HOST', '192.168.195.55'),
+        'user': os.getenv('COVENANT_DB_USER', 'solution'),
+        'password': os.getenv('COVENANT_DB_PASSWORD', 'Solution123!'),
+        'database': os.getenv('COVENANT_DB_NAME', 'dt'),
+        'port': int(os.getenv('COVENANT_DB_PORT', '3306')),
+        'charset': 'utf8mb4',
+        'connect_timeout': 5,
+        'read_timeout': 20,
+        'write_timeout': 10,
+    }
+
+
+def execute_query(query: str, db_config: Dict, params: Optional[Sequence[Any]] = None) -> pd.DataFrame:
+    """읽기 전용 파라미터 쿼리 실행."""
     conn = pymysql.connect(**db_config)
     try:
-        return pd.read_sql(query, conn)
+        with conn.cursor(pymysql.cursors.DictCursor) as cursor:
+            cursor.execute(query, params)
+            return pd.DataFrame(cursor.fetchall())
     finally:
         conn.close()
 
 def fetch_tdf_market_data(start_date: str, end_date: str, db_config: Dict, default_option_only: bool = False) -> pd.DataFrame:
-    """TDF 시장 데이터 조회"""
-    query = f"""
+    """TDF 시장 데이터를 현재 기준가 원장과 펀드 마스터에서 조회."""
+    query = """
     SELECT 
-        BASE_DT as date,
-        FUND_CD as fund_code,
-        FUND_NM as fund_name,
-        NAV as nav,
-        FUND_TY as fund_type,
-        SALES_CO as sales_company,
-        NET_ASSETS as net_assets
-    FROM BMW_FUND_MASTER
-    WHERE BASE_DT BETWEEN '{start_date}' AND '{end_date}'
-        AND FUND_NM LIKE '%TDF%'
-    ORDER BY BASE_DT, FUND_CD
+        a.STD_DT AS date,
+        a.FUND_CD AS fund_code,
+        COALESCE(NULLIF(b.FUND_NM, ''), a.FUND_CD) AS fund_name,
+        a.MOD_STPR AS nav,
+        COALESCE(b.FUND_TP_DS_CD, '') AS fund_type,
+        COALESCE(NULLIF(b.IMC_CD, ''), NULLIF(a.IMC_CD, ''), '미분류') AS sales_company,
+        COALESCE(a.NAST_AMT, 0) AS net_assets
+    FROM DWPM10510 a
+    LEFT JOIN (
+        SELECT FUND_CD, MAX(FUND_NM) AS FUND_NM,
+               MAX(FUND_TP_DS_CD) AS FUND_TP_DS_CD, MAX(IMC_CD) AS IMC_CD
+        FROM DWPI10011 GROUP BY FUND_CD
+    ) b ON b.FUND_CD = a.FUND_CD
+    WHERE a.STD_DT BETWEEN %s AND %s
+      AND COALESCE(b.FUND_NM, '') LIKE %s
+    ORDER BY a.STD_DT, a.FUND_CD
     """
-    df = execute_query(query, db_config)
+    df = execute_query(query, db_config, (start_date, end_date, '%TDF%'))
     
     # 디폴트옵션 필터링 (펀드명에 'O' 포함)
     if default_option_only and not df.empty:
@@ -54,6 +79,8 @@ def calculate_market_share(df: pd.DataFrame) -> pd.DataFrame:
     
     # 총 설정순자산
     total_assets = latest_df['net_assets'].sum()
+    if total_assets <= 0:
+        return pd.DataFrame()
     
     # 펀드별 점유율
     latest_df['market_share'] = (latest_df['net_assets'] / total_assets * 100)
@@ -75,6 +102,8 @@ def analyze_sales_company(df: pd.DataFrame) -> pd.DataFrame:
     
     # 점유율 계산
     total = sales_summary['total_assets'].sum()
+    if total <= 0:
+        return pd.DataFrame()
     sales_summary['market_share'] = (sales_summary['total_assets'] / total * 100)
     
     return sales_summary.sort_values('market_share', ascending=False)
@@ -190,23 +219,26 @@ def analyze_market(
         분석 결과 문자열
     """
     
-    # 날짜 기본값 설정
+    # 날짜 기본값 설정 및 검증
     if end_date is None:
         end_date = datetime.now().strftime('%Y-%m-%d')
     if start_date is None:
         start_date = (datetime.now() - timedelta(days=365)).strftime('%Y-%m-%d')
+    try:
+        start_value = datetime.strptime(start_date, '%Y-%m-%d')
+        end_value = datetime.strptime(end_date, '%Y-%m-%d')
+    except (TypeError, ValueError):
+        return "❌ [INVALID_INPUT] 날짜는 YYYY-MM-DD 형식이어야 합니다."
+    if start_value > end_value:
+        return "❌ [INVALID_INPUT] 시작일은 종료일보다 늦을 수 없습니다."
+    query_start = start_value.strftime('%Y%m%d')
+    query_end = end_value.strftime('%Y%m%d')
     
     # 출력 디렉토리 생성
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
     
-    db_config = {
-        'host': '192.168.195.55',
-        'user': 'solution',
-        'password': 'Solution123!',
-        'database': 'dt',
-        'charset': 'utf8mb4'
-    }
+    db_config = get_db_config()
     
     # 디폴트옵션 표시
     scope_text = "디폴트옵션 (펀드명 'O' 포함)" if default_option_only else "전체 TDF"
@@ -229,10 +261,14 @@ def analyze_market(
     
     try:
         # 데이터 조회
-        df = fetch_tdf_market_data(start_date, end_date, db_config, default_option_only)
+        df = fetch_tdf_market_data(query_start, query_end, db_config, default_option_only)
+        if fund_type != "all" and not df.empty:
+            df = df[df['fund_type'].astype(str).str.lower() == str(fund_type).lower()]
         
         if df.empty:
-            return result + "❌ 해당 기간의 TDF 데이터가 없습니다."
+            return result + "❌ [DATA_NOT_FOUND] 해당 기간의 TDF 데이터가 없습니다."
+
+        result += f"🛡️ 데이터 소스: {SOURCE_TABLES} (BMW_FUND_MASTER 자동복구)\n"
         
         result += f"📈 조회된 데이터: {len(df):,}건\n"
         result += f"📁 펀드 수: {df['fund_code'].nunique()}개\n"
@@ -259,18 +295,18 @@ def analyze_market(
                 create_market_share_chart(market_share_df, chart_path, default_option_only)
                 result += f"\n💾 차트 저장: {chart_path}\n"
         
-        # 판매회사별 분석
+        # 운용사별 분석 (현재 원장의 IMC_CD 기준)
         if analysis_type in ["sales_company", "comprehensive"]:
             result += """
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-🏢 2. 판매회사별 분석
+🏢 2. 운용사별 분석
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 """
             sales_df = analyze_sales_company(df[df['date'] == df['date'].max()])
             
             if not sales_df.empty:
-                result += "▶ 판매회사별 점유율:\n\n"
+                result += "▶ 운용사별 점유율:\n\n"
                 for idx, row in sales_df.head(10).iterrows():
                     result += f"• {row['sales_company']:20s}  "
                     result += f"{row['market_share']:5.2f}%  "
@@ -315,7 +351,31 @@ def analyze_market(
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 """
         
+    except pymysql.MySQLError as e:
+        result += f"\n❌ [DB_ERROR] TDF 원천 데이터 조회 실패: {str(e)}"
     except Exception as e:
-        result += f"\n❌ 오류 발생: {str(e)}"
+        result += f"\n❌ [ANALYSIS_ERROR] TDF 분석 실패: {str(e)}"
     
     return result
+
+
+def health_check() -> Dict[str, str]:
+    """자동감시용 경량 스키마 프로브."""
+    try:
+        frame = execute_query(
+            """
+            SELECT TABLE_NAME, COUNT(*) AS column_count
+            FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE()
+              AND ((TABLE_NAME = 'DWPM10510' AND COLUMN_NAME IN ('STD_DT','FUND_CD','MOD_STPR','NAST_AMT'))
+                OR (TABLE_NAME = 'DWPI10011' AND COLUMN_NAME IN ('FUND_CD','FUND_NM','FUND_TP_DS_CD','IMC_CD')))
+            GROUP BY TABLE_NAME
+            """,
+            get_db_config(),
+        )
+        counts = {str(row['TABLE_NAME']): int(row['column_count']) for _, row in frame.iterrows()}
+        if counts.get('DWPM10510') != 4 or counts.get('DWPI10011') != 4:
+            return {'status': 'unhealthy', 'source': SOURCE_TABLES, 'error': '필수 테이블 또는 컬럼 누락'}
+        return {'status': 'healthy', 'source': SOURCE_TABLES, 'repair': 'BMW_FUND_MASTER → current ledgers'}
+    except Exception as exc:
+        return {'status': 'unhealthy', 'source': SOURCE_TABLES, 'error': str(exc)}

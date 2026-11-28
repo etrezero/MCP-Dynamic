@@ -19,9 +19,11 @@ import sys
 import json
 import asyncio
 import importlib.util
+import inspect
 import time
 import logging
 import re
+import threading
 from pathlib import Path
 from datetime import datetime
 from typing import Any, Dict, List, Optional
@@ -83,6 +85,24 @@ class MCPToolInfo(BaseModel):
     tags: List[str] = []
 
 
+LOGICAL_ERROR_PREFIXES = ("❌", "error:", "오류 발생:", "실행 오류:")
+
+
+def detect_result_error(result: Any) -> Optional[str]:
+    """도구가 예외 대신 반환한 오류 문자열/객체를 실패로 승격한다."""
+    if isinstance(result, dict):
+        if result.get("success") is False or str(result.get("status", "")).lower() in {"error", "failed"}:
+            return str(result.get("error") or result.get("message") or "도구가 실패 상태를 반환했습니다.")[:800]
+        if result.get("error"):
+            return str(result["error"])[:800]
+    if isinstance(result, str):
+        stripped = result.strip()
+        lowered = stripped.lower()
+        if any(stripped.startswith(prefix) or lowered.startswith(prefix) for prefix in LOGICAL_ERROR_PREFIXES):
+            return stripped[:800]
+    return None
+
+
 # ============================================================================
 # Tool Registry (Lightweight version for HTTP bridge)
 # ============================================================================
@@ -96,6 +116,10 @@ class HTTPToolRegistry:
     def __init__(self, tools_dir: Path):
         self.tools_dir = tools_dir
         self._tools: Dict[str, Dict] = {}  # name -> {definition, module}
+        self._runtime: Dict[str, Dict[str, Any]] = {}
+        self._execution_locks: Dict[str, asyncio.Lock] = {}
+        self._probe_state: Dict[str, Dict[str, Any]] = {}
+        self._module_lock = threading.RLock()
         self._scan_tools()
 
     def _scan_tools(self):
@@ -120,8 +144,15 @@ class HTTPToolRegistry:
                 self._tools[name] = {
                     'definition': data,
                     'file_path': file_path,
-                    'module': None  # lazy load
+                    'module': None,  # lazy load
+                    'module_mtime_ns': None,
                 }
+                self._runtime.setdefault(name, {
+                    'successes': 0, 'failures': 0, 'consecutive_failures': 0,
+                    'recoveries': 0, 'reloads': 0, 'last_error': None,
+                    'last_success_at': None, 'last_failure_at': None,
+                })
+                self._execution_locks.setdefault(name, asyncio.Lock())
                 print(f"[MCP Bridge] 도구 등록: {name}")
 
             except Exception as e:
@@ -155,7 +186,8 @@ class HTTPToolRegistry:
         executor_type = executor.get('type')
 
         if executor_type == 'python':
-            return await self._execute_python(tool_data, params)
+            async with self._execution_locks[name]:
+                return await self._execute_python(tool_data, params)
         else:
             raise ValueError(f"지원하지 않는 실행기 타입: {executor_type}")
 
@@ -163,14 +195,20 @@ class HTTPToolRegistry:
         """Python 스크립트 실행"""
         module, function_name, _ = self._load_python_module(tool_data)
         func = getattr(module, function_name)
-        result = func(**(params or {}))
-
-        if asyncio.iscoroutine(result):
-            result = await result
-
+        if inspect.iscoroutinefunction(func):
+            result = await func(**(params or {}))
+        else:
+            # DB/파일/Office 같은 동기 도구가 FastAPI 이벤트 루프를 막지 않게 한다.
+            result = await asyncio.to_thread(func, **(params or {}))
+            if inspect.isawaitable(result):
+                result = await result
         return result
 
     def _load_python_module(self, tool_data: Dict):
+        with self._module_lock:
+            return self._load_python_module_locked(tool_data)
+
+    def _load_python_module_locked(self, tool_data: Dict):
         """Python 모듈과 진입 함수를 검증하고 캐시한다. 도구 함수는 호출하지 않는다."""
         defn = tool_data['definition']
         executor = defn.get('executor', {})
@@ -186,7 +224,15 @@ class HTTPToolRegistry:
         if not script_path.exists():
             raise FileNotFoundError(f"스크립트 파일 없음: {script_path}")
 
-        # 모듈 로드 (캐시)
+        current_mtime = script_path.stat().st_mtime_ns
+        if tool_data['module'] is not None and tool_data.get('module_mtime_ns') != current_mtime:
+            tool_data['module'] = None
+            name = str(defn.get('name', script_path.stem))
+            self._runtime.setdefault(name, {}).setdefault('reloads', 0)
+            self._runtime[name]['reloads'] += 1
+            logger.info(f"🔄 [{name}] 소스 변경 감지 · 모듈 자동 리로드")
+
+        # 모듈 로드 (mtime 기반 캐시)
         if tool_data['module'] is None:
             safe_name = re.sub(r'\W+', '_', str(defn.get('name', script_path.stem)))
             module_name = f"mcp_dynamic_{safe_name}"
@@ -196,6 +242,7 @@ class HTTPToolRegistry:
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
             tool_data['module'] = module
+            tool_data['module_mtime_ns'] = current_mtime
         else:
             module = tool_data['module']
 
@@ -219,6 +266,74 @@ class HTTPToolRegistry:
             'function': function_name,
             'source': script_path.name,
             'executed': False,
+        }
+
+    def record_success(self, name: str) -> None:
+        state = self._runtime.setdefault(name, {})
+        if state.get('consecutive_failures', 0) > 0:
+            state['recoveries'] = state.get('recoveries', 0) + 1
+        state['successes'] = state.get('successes', 0) + 1
+        state['consecutive_failures'] = 0
+        state['last_error'] = None
+        state['last_success_at'] = datetime.now().isoformat(timespec='seconds')
+
+    def record_failure(self, name: str, error: str) -> None:
+        state = self._runtime.setdefault(name, {})
+        state['failures'] = state.get('failures', 0) + 1
+        state['consecutive_failures'] = state.get('consecutive_failures', 0) + 1
+        state['last_error'] = str(error)[:800]
+        state['last_failure_at'] = datetime.now().isoformat(timespec='seconds')
+
+    async def run_health_checks(self) -> Dict[str, Dict[str, Any]]:
+        """YAML에 health_check가 선언된 도구만 경량 점검한다."""
+        checks: Dict[str, Dict[str, Any]] = {}
+        for name, tool_data in self._tools.items():
+            health_name = tool_data['definition'].get('executor', {}).get('health_check')
+            if not health_name:
+                continue
+            started = time.perf_counter()
+            try:
+                module, _, _ = await asyncio.to_thread(self._load_python_module, tool_data)
+                if not hasattr(module, health_name):
+                    raise AttributeError(f"health_check 함수 없음: {health_name}")
+                check = getattr(module, health_name)
+                result = await check() if inspect.iscoroutinefunction(check) else await asyncio.to_thread(check)
+                status = str(result.get('status', 'healthy')) if isinstance(result, dict) else 'healthy'
+                checks[name] = {
+                    'status': status,
+                    'result': result,
+                    'duration_ms': round((time.perf_counter() - started) * 1000, 2),
+                }
+            except Exception as error:
+                checks[name] = {
+                    'status': 'failed',
+                    'error': f"{type(error).__name__}: {error}",
+                    'duration_ms': round((time.perf_counter() - started) * 1000, 2),
+                }
+        self._probe_state = checks
+        return checks
+
+    def monitor_snapshot(self) -> Dict[str, Any]:
+        failing = {
+            name: state for name, state in self._runtime.items()
+            if state.get('consecutive_failures', 0) > 0
+        }
+        failed_probes = {
+            name: state for name, state in self._probe_state.items()
+            if state.get('status') not in {'healthy', 'ok'}
+        }
+        loaded = sum(1 for tool in self._tools.values() if tool.get('module') is not None)
+        return {
+            'status': 'degraded' if failing or failed_probes else 'healthy',
+            'checked_at': datetime.now().isoformat(timespec='seconds'),
+            'summary': {
+                'registered': len(self._tools), 'loaded': loaded,
+                'runtime_failures': len(failing), 'failed_probes': len(failed_probes),
+                'recoveries': sum(state.get('recoveries', 0) for state in self._runtime.values()),
+                'auto_reloads': sum(state.get('reloads', 0) for state in self._runtime.values()),
+            },
+            'runtime_issues': failing,
+            'probes': self._probe_state,
         }
 
 
@@ -261,7 +376,7 @@ async def prepare_tool(request: MCPPrepareRequest):
     registry = get_registry()
     start_time = time.perf_counter()
     try:
-        result = registry.prepare_tool(request.tool)
+        result = await asyncio.to_thread(registry.prepare_tool, request.tool)
         duration = time.perf_counter() - start_time
         logger.info(f"⚡ [{request.tool}] 준비 완료 | {duration:.3f}s | executed=False")
         return MCPRunResponse(success=True, result=result, error=None, duration=duration)
@@ -278,6 +393,15 @@ async def prepare_tool(request: MCPPrepareRequest):
         return JSONResponse(status_code=400, content={
             'success': False, 'result': None, 'error': error_detail, 'duration': duration
         })
+
+
+@router.get("/monitor")
+async def monitor_tools(probe: bool = False):
+    """실행 오류·자동복구·선언된 경량 health check 상태를 반환한다."""
+    registry = get_registry()
+    if probe:
+        await registry.run_health_checks()
+    return registry.monitor_snapshot()
 
 
 @router.post("/run", response_model=MCPRunResponse)
@@ -317,8 +441,15 @@ async def run_tool(request: MCPRunRequest):
         result = await registry.execute_tool(request.tool, request.params or {})
         duration = time.time() - start_time
 
+        logical_error = detect_result_error(result)
+        if logical_error:
+            registry.record_failure(request.tool, logical_error)
+            logger.error(f"❌ [{request.tool}] 논리 실패 | {duration:.3f}s | error={logical_error[:240]}")
+            return MCPRunResponse(success=False, result=result, error=logical_error, duration=duration)
+
         # 실행 로그
         logger.info(f"✅ [{request.tool}] 성공 | {duration:.3f}s | params={request.params}")
+        registry.record_success(request.tool)
 
         # 결과가 문자열이 아니면 JSON 직렬화 시도
         if isinstance(result, str):
@@ -337,6 +468,7 @@ async def run_tool(request: MCPRunRequest):
         
         # 오류 로그
         logger.error(f"❌ [{request.tool}] 실패 | {duration:.3f}s | error={error_detail}")
+        registry.record_failure(request.tool, error_detail)
         traceback.print_exc()
         
         return MCPRunResponse(success=False, result=None, error=error_detail, duration=duration)

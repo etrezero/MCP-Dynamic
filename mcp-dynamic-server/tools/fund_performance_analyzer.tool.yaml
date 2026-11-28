@@ -1,16 +1,19 @@
 name: fund_performance_analyzer
-version: 1.0.0
-description: 펀드 성과 분석 - 기간수익률, 기여수익률, NAV 추세 분석
+version: 1.1.0
+description: 펀드 성과 분석 - NAV 소스 자동감지·복구, 기간수익률, 자산배분 분석
 tags:
   - fund
   - performance
   - analysis
   - report
+  - read-only
+  - resilient
 
 executor:
   type: python
   entry: ./fund_performance_analyzer.py
   function: analyze_performance
+  health_check: health_check
 
 input_schema:
   type: object

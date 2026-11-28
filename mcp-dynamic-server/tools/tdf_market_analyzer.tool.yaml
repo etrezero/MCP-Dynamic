@@ -1,16 +1,18 @@
 name: tdf_market_analyzer
-version: 1.0.0
-description: TDF 시장 분석 - 설정순자산, 판매회사별 점유율, 시장 트렌드 분석
+version: 1.1.0
+description: 현재 운용원장 기반 TDF 시장 분석 - 설정순자산, 운용사별 점유율, 시장 트렌드
 tags:
   - tdf
   - market
   - analysis
   - dashboard
+  - resilient
 
 executor:
   type: python
   entry: ./tdf_market_analyzer.py
   function: analyze_market
+  health_check: health_check
 
 input_schema:
   type: object
