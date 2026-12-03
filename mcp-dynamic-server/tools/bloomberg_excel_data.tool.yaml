@@ -1,0 +1,84 @@
+name: bloomberg_excel_data
+version: "1.0.0"
+description: >
+  기존 Covenant Bloomberg Excel Agent만 사용해 통합문서 검색·검사·데이터 생성 작업 접수·상태·결과를 조회합니다.
+  Bloomberg API나 외부 가격 경로를 호출하지 않습니다. action=create는 즉시 job_id를 반환하고,
+  action=rows/file은 기본적으로 freshness=fresh 결과만 허용합니다.
+tags:
+  - bloomberg
+  - excel
+  - market-data
+  - covenant
+
+executor:
+  type: python
+  entry: ./bloomberg_excel_data.py
+  function: main
+
+input_schema:
+  type: object
+  properties:
+    action:
+      type: string
+      enum: [health, catalog, inspect, create, status, rows, file]
+      description: "health=상태, catalog=통합문서 검색, inspect=입력항목 검사, create=작업 접수, status=상태, rows=결과행, file=결과파일"
+    query:
+      type: string
+      description: "catalog 검색어"
+      default: ""
+    path:
+      type: string
+      description: "inspect/create 대상 IS_Bloomberg 하위 XLSX 경로"
+      default: ""
+    workbook_sha256:
+      type: string
+      description: "inspect가 반환한 원본 SHA-256"
+      default: ""
+    changes:
+      type: object
+      description: "inspect가 반환한 control id와 값의 매핑"
+      additionalProperties: true
+    ticker_additions:
+      type: array
+      maxItems: 12
+      items:
+        type: object
+        properties:
+          sheet: {type: string}
+          ticker: {type: string}
+        required: [sheet, ticker]
+    job_id:
+      type: string
+      description: "status/rows/file 대상 작업 ID"
+      default: ""
+    sheet:
+      type: string
+      description: "rows에서 조회할 시트명"
+      default: ""
+    offset:
+      type: integer
+      minimum: 0
+      default: 0
+    limit:
+      type: integer
+      minimum: 1
+      maximum: 500
+      default: 100
+    timeout_seconds:
+      type: integer
+      minimum: 30
+      maximum: 900
+      default: 300
+    output_name:
+      type: string
+      description: "create 결과 XLSX 파일명"
+      default: ""
+    format:
+      type: string
+      enum: [json, xlsx, pickle]
+      default: json
+    allow_stale:
+      type: boolean
+      description: "true일 때만 실패 작업의 저장값 조회 허용"
+      default: false
+  required: [action]
